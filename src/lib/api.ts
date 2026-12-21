@@ -1,4 +1,5 @@
 import type { OpenRouterModel, ToneId, TranslationResult } from '../types/translation';
+import { parseApiErrorPayload } from './apiError';
 import { loadCustomApiKey } from './storage';
 
 export interface ServerStatus {
@@ -106,16 +107,17 @@ export async function requestTranslation(
   const res = await fetchWithClientTimeout('/api/translate', payload, signal, 26_000);
 
   const data = (await res.json().catch(() => ({}))) as Partial<TranslationResult> & {
-    error?: string;
-    code?: string;
+    error?: unknown;
+    code?: unknown;
   };
 
   if (!res.ok) {
-    throw new TranslationApiError(
-      data.error || 'Translation request failed. Please try again.',
-      data.code || 'REQUEST_FAILED',
-      res.status
+    const parsed = parseApiErrorPayload(
+      data,
+      'Translation request failed. Please try again.',
+      'REQUEST_FAILED'
     );
+    throw new TranslationApiError(parsed.message, parsed.code, res.status);
   }
 
   return {
@@ -155,16 +157,17 @@ export async function requestFixSentence(
   const res = await fetchWithClientTimeout('/api/fix-sentence', payload, signal, 22_000);
 
   const data = (await res.json().catch(() => ({}))) as Partial<FixSentenceResult> & {
-    error?: string;
-    code?: string;
+    error?: unknown;
+    code?: unknown;
   };
 
   if (!res.ok) {
-    throw new TranslationApiError(
-      data.error || 'Could not fix sentence. Please try again.',
-      data.code || 'FIX_FAILED',
-      res.status
+    const parsed = parseApiErrorPayload(
+      data,
+      'Could not fix sentence. Please try again.',
+      'FIX_FAILED'
     );
+    throw new TranslationApiError(parsed.message, parsed.code, res.status);
   }
 
   return {

@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   FileUp,
+  Key,
   Loader2,
   Mic,
   MicOff,
@@ -57,6 +58,7 @@ interface TranslatorWorkspaceProps {
   onToggleSaveCurrent: () => void;
   serverConfigured: boolean | null;
   onRecheckServer: () => void;
+  onRequestOpenRouterKey?: () => void;
   activeModel: OpenRouterModel | undefined;
   activeModelUsage?: ModelTokenUsage;
   onResetModelTokens?: () => void;
@@ -113,6 +115,7 @@ export function TranslatorWorkspace({
   onToggleSaveCurrent,
   serverConfigured,
   onRecheckServer,
+  onRequestOpenRouterKey,
   activeModel,
   activeModelUsage,
   onResetModelTokens,
@@ -375,15 +378,27 @@ export function TranslatorWorkspace({
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleRecheck}
-            disabled={checkingServer}
-            className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E4DDDC] dark:border-[#384358] text-xs font-medium text-[#161E2F] dark:text-[#FFF8F5] hover:bg-[#FAF7F6] dark:hover:bg-[#384358]/60 transition-colors whitespace-nowrap shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${checkingServer ? 'animate-spin' : ''}`} />
-            <span>Recheck</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onRequestOpenRouterKey && (
+              <button
+                type="button"
+                onClick={onRequestOpenRouterKey}
+                className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#B51A2B] hover:bg-[#541A2E] text-[#FFF8F5] text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+              >
+                <Key className="w-3.5 h-3.5" />
+                <span>Add OpenRouter Key</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleRecheck}
+              disabled={checkingServer}
+              className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E4DDDC] dark:border-[#384358] text-xs font-medium text-[#161E2F] dark:text-[#FFF8F5] hover:bg-[#FAF7F6] dark:hover:bg-[#384358]/60 transition-colors whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingServer ? 'animate-spin' : ''}`} />
+              <span>Recheck</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -691,16 +706,35 @@ export function TranslatorWorkspace({
                       <p className="mt-1 text-[#384358] dark:text-[#C8D0DF]">{error.message}</p>
                     </div>
                   </div>
-                  {error.code !== 'MISSING_API_KEY' && (
-                    <button
-                      type="button"
-                      onClick={onTranslate}
-                      className="h-8 px-3 inline-flex items-center gap-1.5 rounded-lg border border-[#E4DDDC] dark:border-[#384358] bg-white dark:bg-[#242F49] text-xs font-medium text-[#161E2F] dark:text-[#FFF8F5] hover:bg-[#FAF7F6] dark:hover:bg-[#384358]/60 transition-colors"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Retry</span>
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(error.code === 'OPENROUTER_KEY_REQUIRED' ||
+                      error.code === 'OPENROUTER_KEY_INVALID' ||
+                      error.code === 'MISSING_API_KEY') &&
+                      onRequestOpenRouterKey && (
+                        <button
+                          type="button"
+                          onClick={onRequestOpenRouterKey}
+                          className="h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-[#B51A2B] hover:bg-[#541A2E] text-[#FFF8F5] text-xs font-medium transition-colors"
+                        >
+                          <Key className="w-3.5 h-3.5" />
+                          <span>
+                            {error.code === 'OPENROUTER_KEY_INVALID'
+                              ? 'Update OpenRouter Key'
+                              : 'Enter OpenRouter Key'}
+                          </span>
+                        </button>
+                      )}
+                    {error.code !== 'MISSING_API_KEY' && (
+                      <button
+                        type="button"
+                        onClick={onTranslate}
+                        className="h-8 px-3 inline-flex items-center gap-1.5 rounded-lg border border-[#E4DDDC] dark:border-[#384358] bg-white dark:bg-[#242F49] text-xs font-medium text-[#161E2F] dark:text-[#FFF8F5] hover:bg-[#FAF7F6] dark:hover:bg-[#384358]/60 transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Retry</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : result?.translatedText ? (
                 <div className="space-y-4">

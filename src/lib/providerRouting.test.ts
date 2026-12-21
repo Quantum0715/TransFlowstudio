@@ -5,6 +5,7 @@ import {
   getValidGeminiKey,
   resolveActiveModelId,
   resolveProviderOrder,
+  shouldRequireOpenRouterKey,
 } from './providerRouting';
 
 test('getValidGeminiKey rejects empty and placeholder keys', () => {
@@ -30,4 +31,10 @@ test('resolveActiveModelId defaults to gemini-helium when unknown', () => {
   assert.equal(resolveActiveModelId('paid/model', allowed), GEMINI_PRIMARY_MODEL_ID);
   assert.equal(resolveActiveModelId('openrouter/free', allowed), 'openrouter/free');
   assert.equal(resolveActiveModelId('google/gemma-4-31b-it:free', allowed), 'google/gemma-4-31b-it:free');
+});
+
+test('shouldRequireOpenRouterKey triggers only when Gemini fails and no OpenRouter key exists', () => {
+  assert.equal(shouldRequireOpenRouterKey({ geminiSucceeded: true, hasOpenRouterKey: false }), false);
+  assert.equal(shouldRequireOpenRouterKey({ geminiSucceeded: false, hasOpenRouterKey: true }), false);
+  assert.equal(shouldRequireOpenRouterKey({ geminiSucceeded: false, hasOpenRouterKey: false }), true);
 });

@@ -33,3 +33,10 @@ export function resolveActiveModelId(
   }
   return GEMINI_PRIMARY_MODEL_ID;
 }
+
+export function shouldRequireOpenRouterKey(params: {
+  geminiSucceeded: boolean;
+  hasOpenRouterKey: boolean;
+}): boolean {
+  return !params.geminiSucceeded && !params.hasOpenRouterKey;
+}

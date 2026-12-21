@@ -11,6 +11,7 @@ import {
   getValidGeminiKey,
   resolveActiveModelId,
   resolveProviderOrder,
+  shouldRequireOpenRouterKey,
 } from './src/lib/providerRouting';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -18,6 +19,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_VERCEL = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
 
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
@@ -1204,7 +1206,7 @@ async function runWithFastFailover(params: {
   return lastRes;
 }
 
-async function startServer() {
+export function createApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '100kb' }));
@@ -1257,8 +1259,8 @@ async function startServer() {
     if (!hasGemini && !openRouterKey) {
       res.status(503).json({
         error:
-          'No AI provider key is configured. Add GEMINI_API_KEY or OPENROUTER_API_KEY in Secrets, or enter an OpenRouter key in the sidebar.',
-        code: 'MISSING_API_KEY',
+          'Gemini API is not configured on the server. Enter your OpenRouter API key to translate.',
+        code: 'OPENROUTER_KEY_REQUIRED',
       });
       return;
     }
@@ -1384,6 +1386,20 @@ async function startServer() {
       if (outcome.ok) break;
     }
 
+    if (
+      shouldRequireOpenRouterKey({
+        geminiSucceeded: outcome.ok,
+        hasOpenRouterKey: openRouterKey.length > 0,
+      })
+    ) {
+      res.status(503).json({
+        error:
+          'Gemini API is currently unavailable. Please enter your OpenRouter API key to continue.',
+        code: 'OPENROUTER_KEY_REQUIRED',
+      });
+      return;
+    }
+
     // Automatic Layer 3 fallback: Google Neural Translate (accurate across all 42 languages, zero crowd-sourced spam)
     const runNeuralFallback = async () => {
       const mtFallback = await translateViaGoogleNeuralFallback({
@@ -1419,8 +1435,9 @@ async function startServer() {
     if (!outcome.ok) {
       if (outcome.authError) {
         res.status(502).json({
-          error: 'API key was rejected by the upstream provider. Check your GEMINI_API_KEY or OPENROUTER_API_KEY in Secrets.',
-          code: 'INVALID_API_KEY',
+          error:
+            'Your OpenRouter API key was rejected. Please enter a valid OpenRouter API key.',
+          code: 'OPENROUTER_KEY_INVALID',
         });
         return;
       }
@@ -1518,8 +1535,8 @@ async function startServer() {
     if (!hasGemini && !openRouterKey) {
       res.status(503).json({
         error:
-          'No AI provider key is configured. Add GEMINI_API_KEY or OPENROUTER_API_KEY in Secrets, or enter an OpenRouter key in the sidebar.',
-        code: 'MISSING_API_KEY',
+          'Gemini API is not configured on the server. Enter your OpenRouter API key to continue.',
+        code: 'OPENROUTER_KEY_REQUIRED',
       });
       return;
     }
@@ -1615,6 +1632,20 @@ async function startServer() {
       if (outcome.ok) break;
     }
 
+    if (
+      shouldRequireOpenRouterKey({
+        geminiSucceeded: outcome.ok,
+        hasOpenRouterKey: openRouterKey.length > 0,
+      })
+    ) {
+      res.status(503).json({
+        error:
+          'Gemini API is currently unavailable. Please enter your OpenRouter API key to continue.',
+        code: 'OPENROUTER_KEY_REQUIRED',
+      });
+      return;
+    }
+
     // Automatic Layer 3 fallback: LanguageTool proofreading API (zero key required)
     if (!outcome.ok && !outcome.authError) {
       const ltFallback = await fixSentenceViaLanguageToolFallback({
@@ -1631,8 +1662,9 @@ async function startServer() {
     if (!outcome.ok) {
       if (outcome.authError) {
         res.status(502).json({
-          error: 'API key was rejected by the upstream provider. Check GEMINI_API_KEY or OPENROUTER_API_KEY in Secrets.',
-          code: 'INVALID_API_KEY',
+          error:
+            'Your OpenRouter API key was rejected. Please enter a valid OpenRouter API key.',
+          code: 'OPENROUTER_KEY_INVALID',
         });
         return;
       }
@@ -1685,6 +1717,11 @@ async function startServer() {
     });
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApp();
   const httpServer = http.createServer(app);
 
   if (!IS_PROD) {
@@ -1732,4 +1769,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!IS_VERCEL) {
+  startServer();
+}

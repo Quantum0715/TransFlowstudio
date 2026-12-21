@@ -34,6 +34,7 @@ import { ModelSelector } from './components/ModelSelector';
 import { Sidebar } from './components/Sidebar';
 import { TranslatorWorkspace } from './components/TranslatorWorkspace';
 import { GuideModal } from './components/GuideModal';
+import { OpenRouterFallbackModal } from './components/OpenRouterFallbackModal';
 
 const VIEW_TITLES: Record<WorkspaceView, string> = {
   translator: 'Translator',
@@ -76,6 +77,23 @@ export default function App() {
     isError?: boolean;
   } | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const [openRouterPrompt, setOpenRouterPrompt] = useState<{
+    reason: string;
+    isInvalidKey: boolean;
+    pendingAction:
+      | {
+          type: 'translate';
+          overrides?: {
+            text?: string;
+            sourceLang?: string;
+            targetLang?: string;
+            tone?: ToneId;
+            model?: string;
+          };
+        }
+      | { type: 'fix' }
+      | null;
+  } | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const fixAbortControllerRef = useRef<AbortController | null>(null);
@@ -269,6 +287,17 @@ export default function App() {
           if (err.code === 'MISSING_API_KEY') {
             setServerConfigured(false);
           }
+          if (
+            err.code === 'OPENROUTER_KEY_REQUIRED' ||
+            err.code === 'OPENROUTER_KEY_INVALID' ||
+            err.code === 'MISSING_API_KEY'
+          ) {
+            setOpenRouterPrompt({
+              reason: err.message,
+              isInvalidKey: err.code === 'OPENROUTER_KEY_INVALID',
+              pendingAction: { type: 'translate', overrides },
+            });
+          }
           setError({ message: err.message, code: err.code });
         } else {
           setError({ message: 'Unable to complete translation. Please try again.' });
@@ -419,6 +448,18 @@ export default function App() {
       }
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
+      if (
+        err instanceof TranslationApiError &&
+        (err.code === 'OPENROUTER_KEY_REQUIRED' ||
+          err.code === 'OPENROUTER_KEY_INVALID' ||
+          err.code === 'MISSING_API_KEY')
+      ) {
+        setOpenRouterPrompt({
+          reason: err.message,
+          isInvalidKey: err.code === 'OPENROUTER_KEY_INVALID',
+          pendingAction: { type: 'fix' },
+        });
+      }
       const message =
         err instanceof TranslationApiError
           ? err.message
@@ -554,47 +595,84 @@ export default function App() {
     setSourceText(snippet.text);
   };
 
+  const handleOpenManualOpenRouterPrompt = useCallback(() => {
+    setOpenRouterPrompt({
+      reason:
+        error?.message ||
+        'Gemini API is currently unavailable. Enter your OpenRouter API key to continue.',
+      isInvalidKey: error?.code === 'OPENROUTER_KEY_INVALID',
+      pendingAction: sourceText.trim() ? { type: 'translate' } : null,
+    });
+  }, [error, sourceText]);
+
+  const handleSubmitFallbackOpenRouterKey = useCallback(
+    (key: string) => {
+      const pending = openRouterPrompt?.pendingAction ?? null;
+      handleSaveCustomApiKey(key);
+      setOpenRouterPrompt(null);
+      setError(null);
+      if (pending?.type === 'translate') {
+        runTranslation(pending.overrides);
+      } else if (pending?.type === 'fix') {
+        handleFixSentence();
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [openRouterPrompt, handleSaveCustomApiKey, runTranslation]
+  );
+
   if (appSurface === 'landing') {
     return (
-      <LandingPage
-        theme={prefs.theme}
-        onThemeChange={(theme) => setPrefs((prev) => ({ ...prev, theme }))}
-        onOpenWorkspace={handleOpenWorkspace}
-        models={models}
-        selectedModel={prefs.model}
-        onModelChange={handleModelChange}
-        sourceText={sourceText}
-        onSourceTextChange={handleSourceTextChange}
-        sourceLang={prefs.sourceLang}
-        targetLang={prefs.targetLang}
-        recentSourceLangs={prefs.recentSourceLangs}
-        recentTargetLangs={prefs.recentTargetLangs}
-        onSourceLangChange={handleSourceLangChange}
-        onTargetLangChange={handleTargetLangChange}
-        onSwapLanguages={handleSwapLanguages}
-        autoTranslate={prefs.autoTranslate}
-        onAutoTranslateChange={(enabled) =>
-          setPrefs((prev) => ({ ...prev, autoTranslate: enabled }))
-        }
-        result={result}
-        isTranslating={isTranslating}
-        isFixing={isFixing}
-        fixNotice={fixNotice}
-        onFixSentence={handleFixSentence}
-        onUndoFix={handleUndoFix}
-        onDismissFixNotice={() => setFixNotice(null)}
-        error={error}
-        onTranslate={() => runTranslation()}
-        onClearAll={handleClearAll}
-        onLoadDemoSnippet={handleLoadDemoSnippet}
-        isCurrentSaved={isCurrentSaved}
-        onToggleSaveCurrent={handleToggleSaveCurrent}
-        serverConfigured={serverConfigured}
-        onRecheckServer={checkServerStatus}
-        activeModel={activeModel}
-        modelTokenUsageMap={modelTokenUsage}
-        onResetModelTokens={handleResetModelTokens}
-      />
+      <>
+        <LandingPage
+          theme={prefs.theme}
+          onThemeChange={(theme) => setPrefs((prev) => ({ ...prev, theme }))}
+          onOpenWorkspace={handleOpenWorkspace}
+          models={models}
+          selectedModel={prefs.model}
+          onModelChange={handleModelChange}
+          sourceText={sourceText}
+          onSourceTextChange={handleSourceTextChange}
+          sourceLang={prefs.sourceLang}
+          targetLang={prefs.targetLang}
+          recentSourceLangs={prefs.recentSourceLangs}
+          recentTargetLangs={prefs.recentTargetLangs}
+          onSourceLangChange={handleSourceLangChange}
+          onTargetLangChange={handleTargetLangChange}
+          onSwapLanguages={handleSwapLanguages}
+          autoTranslate={prefs.autoTranslate}
+          onAutoTranslateChange={(enabled) =>
+            setPrefs((prev) => ({ ...prev, autoTranslate: enabled }))
+          }
+          result={result}
+          isTranslating={isTranslating}
+          isFixing={isFixing}
+          fixNotice={fixNotice}
+          onFixSentence={handleFixSentence}
+          onUndoFix={handleUndoFix}
+          onDismissFixNotice={() => setFixNotice(null)}
+          error={error}
+          onTranslate={() => runTranslation()}
+          onClearAll={handleClearAll}
+          onLoadDemoSnippet={handleLoadDemoSnippet}
+          isCurrentSaved={isCurrentSaved}
+          onToggleSaveCurrent={handleToggleSaveCurrent}
+          serverConfigured={serverConfigured}
+          onRecheckServer={checkServerStatus}
+          onRequestOpenRouterKey={handleOpenManualOpenRouterPrompt}
+          activeModel={activeModel}
+          modelTokenUsageMap={modelTokenUsage}
+          onResetModelTokens={handleResetModelTokens}
+        />
+        <OpenRouterFallbackModal
+          isOpen={Boolean(openRouterPrompt)}
+          reason={openRouterPrompt?.reason || ''}
+          isInvalidKey={openRouterPrompt?.isInvalidKey}
+          initialKey={customApiKey}
+          onClose={() => setOpenRouterPrompt(null)}
+          onSubmitKey={handleSubmitFallbackOpenRouterKey}
+        />
+      </>
     );
   }
 
@@ -743,6 +821,7 @@ export default function App() {
               onToggleSaveCurrent={handleToggleSaveCurrent}
               serverConfigured={serverConfigured}
               onRecheckServer={checkServerStatus}
+              onRequestOpenRouterKey={handleOpenManualOpenRouterPrompt}
               activeModel={activeModel}
               activeModelUsage={activeModel ? modelTokenUsage[activeModel.id] : undefined}
               onResetModelTokens={
@@ -781,6 +860,15 @@ export default function App() {
       <GuideModal
         isOpen={isGuideOpen}
         onClose={() => setIsGuideOpen(false)}
+      />
+
+      <OpenRouterFallbackModal
+        isOpen={Boolean(openRouterPrompt)}
+        reason={openRouterPrompt?.reason || ''}
+        isInvalidKey={openRouterPrompt?.isInvalidKey}
+        initialKey={customApiKey}
+        onClose={() => setOpenRouterPrompt(null)}
+        onSubmitKey={handleSubmitFallbackOpenRouterKey}
       />
     </div>
   );

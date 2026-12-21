@@ -69,6 +69,7 @@ interface LandingPageProps {
   onToggleSaveCurrent: () => void;
   serverConfigured: boolean | null;
   onRecheckServer: () => void;
+  onRequestOpenRouterKey?: () => void;
   activeModel: OpenRouterModel | undefined;
   modelTokenUsageMap: ModelTokenUsageMap;
   onResetModelTokens: (modelId: string) => void;
@@ -245,6 +246,7 @@ export function LandingPage({
   onToggleSaveCurrent,
   serverConfigured,
   onRecheckServer,
+  onRequestOpenRouterKey,
   activeModel,
   modelTokenUsageMap,
   onResetModelTokens,
@@ -552,6 +554,7 @@ export function LandingPage({
                 onToggleSaveCurrent={onToggleSaveCurrent}
                 serverConfigured={serverConfigured}
                 onRecheckServer={onRecheckServer}
+                onRequestOpenRouterKey={onRequestOpenRouterKey}
                 activeModel={activeModel}
                 activeModelUsage={activeModel ? modelTokenUsageMap[activeModel.id] : undefined}
                 onResetModelTokens={

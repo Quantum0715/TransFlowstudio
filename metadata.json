@@ -1,0 +1,6 @@
+{
+  "name": "TransFlowstudio — Precision Language Translation Studio",
+  "description": "A SaaS language translation workspace powered by OpenRouter models with tone control, custom glossaries, and translation history.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

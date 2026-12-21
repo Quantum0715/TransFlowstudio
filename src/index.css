@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-calligraphy: "Dancing Script", "Brush Script MT", cursive;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-calligraphy {
+    font-family: var(--font-calligraphy);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Twilight Dusk Dark Theme Canvas (#161E2F, #242F49, #384358, #FFA586, #B51A2B, #541A2E) */
+  html.dark body {
+    background-color: #161e2f;
+    background-image:
+      radial-gradient(1.2px 1.2px at 14% 16%, rgba(255, 248, 245, 0.5) 0, transparent 100%),
+      radial-gradient(1.3px 1.3px at 32% 62%, rgba(255, 165, 134, 0.42) 0, transparent 100%),
+      radial-gradient(1px 1px at 56% 14%, rgba(255, 248, 245, 0.45) 0, transparent 100%),
+      radial-gradient(1.5px 1.5px at 78% 24%, rgba(255, 165, 134, 0.48) 0, transparent 100%),
+      radial-gradient(1px 1px at 88% 72%, rgba(255, 248, 245, 0.38) 0, transparent 100%),
+      radial-gradient(1px 1px at 66% 84%, rgba(255, 165, 134, 0.3) 0, transparent 100%),
+      radial-gradient(1.2px 1.2px at 22% 88%, rgba(255, 248, 245, 0.36) 0, transparent 100%),
+      radial-gradient(1px 1px at 44% 41%, rgba(255, 248, 245, 0.28) 0, transparent 100%),
+      radial-gradient(1px 1px at 92% 14%, rgba(255, 165, 134, 0.4) 0, transparent 100%),
+      radial-gradient(ellipse 72% 48% at 15% -6%, rgba(84, 26, 46, 0.48), transparent 66%),
+      radial-gradient(ellipse 58% 42% at 88% 12%, rgba(181, 26, 43, 0.16), transparent 62%),
+      radial-gradient(ellipse 68% 50% at 78% 108%, rgba(36, 47, 73, 0.72), transparent 68%);
+    background-attachment: fixed;
+    color: #fff8f5;
+  }
+}
+
+/* Subtle refined scrollbars for translation editors & dropdowns */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 67, 88, 0.28);
+  border-radius: 9999px;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 165, 134, 0.22);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(181, 26, 43, 0.5);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 165, 134, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

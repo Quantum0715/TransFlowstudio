@@ -1,0 +1,295 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, FileText, ShieldCheck, X } from 'lucide-react';
+
+export type LegalDocType = 'privacy' | 'terms';
+
+interface LegalModalProps {
+  activeDoc: LegalDocType | null;
+  onChangeDoc: (doc: LegalDocType) => void;
+  onClose: () => void;
+}
+
+export function LegalModal({ activeDoc, onChangeDoc, onClose }: LegalModalProps) {
+  useEffect(() => {
+    if (!activeDoc) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeDoc, onClose]);
+
+  if (!activeDoc || typeof document === 'undefined') {
+    return null;
+  }
+
+  const isPrivacy = activeDoc === 'privacy';
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="legal-modal-title"
+      onClick={onClose}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#161E2F]/70 backdrop-blur-sm p-4 sm:p-6"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-[#E4DDDC] dark:border-[#384358] bg-white dark:bg-[#242F49] text-[#161E2F] dark:text-[#FFF8F5] shadow-2xl shadow-[#161E2F]/25 dark:shadow-black/60 overflow-hidden"
+      >
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[#E4DDDC] dark:border-[#384358] flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#FAF7F6] dark:bg-[#161E2F] border border-[#E4DDDC] dark:border-[#384358] flex items-center justify-center text-[#B51A2B] dark:text-[#FFA586] shrink-0">
+              {isPrivacy ? (
+                <ShieldCheck className="w-4 h-4" />
+              ) : (
+                <FileText className="w-4 h-4" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h2
+                id="legal-modal-title"
+                className="font-display text-base sm:text-lg font-bold tracking-tight truncate"
+              >
+                {isPrivacy ? 'Privacy Policy' : 'Terms & Conditions'}
+              </h2>
+              <p className="text-xs text-[#5A657A] dark:text-[#9BA5B8]">
+                TransFlowstudio · Effective {new Date().getFullYear()}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close legal dialog"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#5A657A] hover:text-[#161E2F] hover:bg-[#FAF7F6] dark:text-[#C8D0DF] dark:hover:text-[#FFF8F5] dark:hover:bg-[#384358]/60 transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Document Switch Tabs */}
+        <div className="px-6 py-2.5 bg-[#FAF7F6] dark:bg-[#161E2F]/60 border-b border-[#E4DDDC] dark:border-[#384358] flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onChangeDoc('privacy')}
+            className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors ${
+              isPrivacy
+                ? 'bg-[#161E2F] text-[#FFF8F5] dark:bg-[#541A2E] dark:text-[#FFA586]'
+                : 'text-[#5A657A] hover:text-[#161E2F] dark:text-[#C8D0DF] dark:hover:text-[#FFF8F5]'
+            }`}
+          >
+            Privacy Policy
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeDoc('terms')}
+            className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors ${
+              !isPrivacy
+                ? 'bg-[#161E2F] text-[#FFF8F5] dark:bg-[#541A2E] dark:text-[#FFA586]'
+                : 'text-[#5A657A] hover:text-[#161E2F] dark:text-[#C8D0DF] dark:hover:text-[#FFF8F5]'
+            }`}
+          >
+            Terms &amp; Conditions
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-sm leading-relaxed text-[#384358] dark:text-[#C8D0DF]">
+          {isPrivacy ? (
+            <>
+              <div className="rounded-xl border border-[#B51A2B]/25 dark:border-[#FFA586]/30 bg-[#FFF8F5] dark:bg-[#541A2E]/40 p-3.5 flex items-start gap-3 text-xs leading-relaxed text-[#161E2F] dark:text-[#FFF8F5]">
+                <AlertTriangle className="w-4 h-4 text-[#B51A2B] dark:text-[#FFA586] shrink-0 mt-0.5" />
+                <p>
+                  <strong>Important Notice:</strong> All translations and grammar edits are
+                  generated by third-party AI models. You are solely responsible for what you
+                  submit—never enter passwords, financial data, or sensitive personal information.
+                </p>
+              </div>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  1. No Accounts &amp; Browser-Local Storage
+                </h3>
+                <p>
+                  TransFlowstudio does not collect user registrations, emails, or personal profiles.
+                  Your translation history, saved phrasebook, language preferences, theme selection,
+                  and per-model token counters remain exclusively in your own browser&apos;s local
+                  storage. You have complete control over this local data and can delete it at any
+                  time.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  2. Third-Party AI &amp; Translation Processing
+                </h3>
+                <p>
+                  When you click <strong>Translate</strong> or <strong>Fix sentence</strong>, the
+                  text you choose to submit is forwarded through our stateless server proxy to
+                  independent third-party AI and machine translation providers (such as OpenRouter
+                  free models and automated fallback services) solely to return the generated
+                  output. TransFlowstudio does not maintain a permanent database of user prompts or
+                  outputs.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  3. User Responsibility for Submitted Data
+                </h3>
+                <p>
+                  You are the sole owner and controller of every text, file, or voice input you
+                  process in TransFlowstudio. Because external free AI providers operate under
+                  their own independent privacy policies and may log requests to prevent abuse or
+                  improve their models, TransFlowstudio cannot control how third-party providers
+                  handle transmitted text and accepts no liability for sensitive or confidential
+                  information submitted by users.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  4. Voice Dictation, Audio &amp; File Imports
+                </h3>
+                <p>
+                  Uploaded text files (<code>.txt</code>, <code>.md</code>, <code>.csv</code>,{' '}
+                  <code>.srt</code>) are parsed locally inside your browser before you initiate a
+                  translation. Microphone dictation and spoken playback rely directly on your
+                  browser&apos;s native speech APIs.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  5. No Tracking or Advertising Cookies
+                </h3>
+                <p>
+                  TransFlowstudio does not sell user data and does not run third-party ad networks
+                  or behavioral tracking cookies. Basic technical rate-limiting (by request IP in
+                  temporary memory) may be applied strictly to protect server stability.
+                </p>
+              </section>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl border border-[#B51A2B]/25 dark:border-[#FFA586]/30 bg-[#FFF8F5] dark:bg-[#541A2E]/40 p-3.5 flex items-start gap-3 text-xs leading-relaxed text-[#161E2F] dark:text-[#FFF8F5]">
+                <AlertTriangle className="w-4 h-4 text-[#B51A2B] dark:text-[#FFA586] shrink-0 mt-0.5" />
+                <p>
+                  <strong>AI-Generated Output Warning:</strong> All translations, pronunciation
+                  guides, and sentence fixes in TransFlowstudio are generated by AI.{' '}
+                  <strong>AI can make mistakes—always double-check important content</strong> before
+                  relying on, sharing, or publishing it.
+                </p>
+              </div>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  1. Acceptance of Terms
+                </h3>
+                <p>
+                  By accessing or using TransFlowstudio, you agree to these Terms &amp; Conditions
+                  in full. If you do not agree with any provision below, you must stop using the
+                  service immediately.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  2. AI-Generated Content &amp; Mandatory Human Review
+                </h3>
+                <p>
+                  Every output produced by TransFlowstudio—including translations, transliterations,
+                  and grammar corrections—is 100% AI-generated via third-party language models. AI
+                  systems can hallucinate, omit context, misinterpret idioms, or generate inaccurate
+                  or inappropriate wording. You acknowledge that <strong>AI can make mistakes</strong>{' '}
+                  and agree to independently verify and double-check all outputs before use. Do not
+                  rely on TransFlowstudio for certified legal, medical, financial, regulatory, or
+                  safety-critical decisions.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  3. Full User Ownership &amp; Sole Responsibility
+                </h3>
+                <p>
+                  You retain full ownership of all content you input into TransFlowstudio and all
+                  outputs you generate or export. Equally, <strong>you are solely and exclusively
+                  responsible</strong> for every interaction you perform, all source material you
+                  submit (including ensuring you have the legal rights to use it), and any way you
+                  edit, publish, distribute, or act upon AI-generated results. TransFlowstudio does
+                  not review, endorse, or assume ownership of user content.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  4. Acceptable &amp; Lawful Use
+                </h3>
+                <p>
+                  You agree to use TransFlowstudio strictly for lawful purposes and not to submit
+                  illegal, infringing, harmful, abusive, or malicious content, nor attempt to scrape,
+                  overload, or bypass per-IP rate limits or the 15,000-character request cap.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  5. Disclaimer of Warranties (&ldquo;As Is&rdquo;)
+                </h3>
+                <p>
+                  TransFlowstudio is provided strictly on an <strong>&ldquo;AS IS&rdquo;</strong>{' '}
+                  and <strong>&ldquo;AS AVAILABLE&rdquo;</strong> basis, without warranties of any
+                  kind, whether express, implied, or statutory—including implied warranties of
+                  accuracy, reliability, merchantability, fitness for a particular purpose, or
+                  non-infringement. Because free third-party AI providers are outside our control,
+                  uninterrupted availability or error-free results are not guaranteed.
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="font-display text-sm font-semibold text-[#161E2F] dark:text-[#FFF8F5]">
+                  6. Limitation of Liability &amp; Indemnification
+                </h3>
+                <p>
+                  To the maximum extent permitted by applicable law, TransFlowstudio and its
+                  creators, contributors, and operators shall have <strong>zero liability</strong>{' '}
+                  for any direct, indirect, incidental, special, consequential, or punitive damages,
+                  loss of profits, data loss, reputational harm, or legal consequences arising from
+                  your use of the service, reliance on AI-generated outputs, or third-party provider
+                  failures. You agree to indemnify, defend, and hold harmless TransFlowstudio and
+                  its operators from any claims, disputes, damages, or legal liabilities resulting
+                  from your inputs, interactions, published outputs, or breach of these terms.
+                </p>
+              </section>
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-3.5 bg-[#FAF7F6] dark:bg-[#161E2F]/70 border-t border-[#E4DDDC] dark:border-[#384358] flex items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] text-[#5A657A] dark:text-[#9BA5B8]">
+            AI-generated outputs may contain errors — always double-check.
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-9 px-4 rounded-lg bg-[#161E2F] hover:bg-[#242F49] dark:bg-[#FFA586] dark:hover:bg-[#FFB79D] text-[#FFF8F5] dark:text-[#161E2F] text-xs font-semibold transition-colors shrink-0"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

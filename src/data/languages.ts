@@ -84,8 +84,7 @@ export const TONE_OPTIONS: ToneOption[] = [
 ];
 
 export const DEFAULT_MODELS: OpenRouterModel[] = [
-  { id: 'gemini-helium', label: 'Gemini Helium (Primary)', provider: 'Google Gemini', speed: 'Primary · Built-in', contextLength: 1_000_000 },
-  { id: 'openrouter/free', label: 'Auto Free Router', provider: 'OpenRouter', speed: 'Fallback · Auto', contextLength: 200_000 },
+  { id: 'openrouter/free', label: 'Auto Free Router', provider: 'OpenRouter', speed: 'Primary · Free Auto', contextLength: 200_000 },
   { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL', provider: 'NVIDIA', speed: 'Free', contextLength: 1_000_000 },
   { id: 'meta/muse-ember-1.1:free', label: 'Muse Ember 1.1', provider: 'Meta', speed: 'Free', contextLength: 1_048_576 },
   { id: 'z-ai/glm-5.3:free', label: 'GLM 5.3', provider: 'Z.ai', speed: 'Free', contextLength: 1_048_576 },

@@ -74,10 +74,14 @@ export function OpenRouterFallbackModal({
                 id="fallback-openrouter-title"
                 className="font-display text-base font-bold tracking-tight"
               >
-                {isInvalidKey ? 'Update OpenRouter API Key' : 'OpenRouter API Key Needed'}
+                {isInvalidKey
+                  ? 'Update Your OpenRouter API Key'
+                  : 'Wait or Use Your OpenRouter Key'}
               </h3>
               <p className="text-xs text-[#5A657A] dark:text-[#9BA5B8]">
-                Automatic fallback when Gemini is unavailable
+                {isInvalidKey
+                  ? 'Replace your saved key, or close and retry later'
+                  : 'Try again later, or continue now with your own key'}
               </p>
             </div>
           </div>
@@ -104,7 +108,7 @@ export function OpenRouterFallbackModal({
                 htmlFor="fallback-openrouter-input"
                 className="block text-xs font-medium text-[#161E2F] dark:text-[#FFF8F5]"
               >
-                OpenRouter API Key (<code className="font-mono text-[11px]">sk-or-v1-...</code>)
+                Your OpenRouter API Key (<code className="font-mono text-[11px]">sk-or-v1-...</code>)
               </label>
               <a
                 href="https://openrouter.ai/keys"
@@ -147,7 +151,7 @@ export function OpenRouterFallbackModal({
             )}
 
             <p className="text-[11px] text-[#5A657A] dark:text-[#9BA5B8]">
-              Saved locally in your browser so OpenRouter runs automatically whenever Gemini is down.
+              Stored only in your browser so your requests keep working when our shared OpenRouter limit is hit. You can remove it anytime from the sidebar.
             </p>
           </div>
 
@@ -157,13 +161,13 @@ export function OpenRouterFallbackModal({
               onClick={onClose}
               className="h-9 px-3 rounded-lg border border-[#E4DDDC] dark:border-[#384358] bg-white dark:bg-[#242F49] text-xs font-medium text-[#384358] dark:text-[#C8D0DF] hover:bg-[#FAF7F6] dark:hover:bg-[#384358]/60"
             >
-              Cancel
+              Wait &amp; Retry Later
             </button>
             <button
               type="submit"
               className="h-9 px-4 rounded-lg bg-[#B51A2B] hover:bg-[#541A2E] text-[#FFF8F5] text-xs font-semibold transition-colors"
             >
-              Save &amp; Retry
+              Use My Key &amp; Retry
             </button>
           </div>
         </form>

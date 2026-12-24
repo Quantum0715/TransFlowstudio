@@ -43,7 +43,7 @@ export const DEFAULT_PREFERENCES: WorkspacePreferences = {
   targetLang: 'hi',
   recentSourceLangs: ['en', 'hi', 'es'],
   recentTargetLangs: ['hi', 'en', 'es'],
-  model: 'gemini-helium',
+  model: 'openrouter/free',
   tone: 'natural',
   autoTranslate: false,
   useGlossary: true,
@@ -79,7 +79,6 @@ export function loadPreferences(): WorkspacePreferences {
     const parsed = JSON.parse(raw) as Partial<WorkspacePreferences>;
     const savedModel = typeof parsed.model === 'string' ? parsed.model : '';
     const isFreeModel =
-      savedModel === 'gemini-helium' ||
       savedModel === 'openrouter/free' ||
       savedModel.endsWith(':free');
     return {

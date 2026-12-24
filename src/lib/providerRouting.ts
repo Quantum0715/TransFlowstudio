@@ -1,22 +1,26 @@
-export type AiProvider = 'gemini' | 'openrouter';
-
-export const GEMINI_PRIMARY_MODEL_ID = 'gemini-helium';
 export const DEFAULT_OPENROUTER_MODEL_ID = 'openrouter/free';
 
-export function getValidGeminiKey(raw: string | undefined): string {
+export type OpenRouterKeySource = 'custom' | 'server' | 'none';
+
+export function getValidOpenRouterKey(raw: string | undefined): string {
   const key = (raw ?? '').trim();
-  if (!key || key === 'MY_GEMINI_API_KEY') return '';
+  if (!key || key === 'MY_OPENROUTER_API_KEY') return '';
   return key;
 }
 
-export function resolveProviderOrder(params: {
-  hasGemini: boolean;
-  hasOpenRouter: boolean;
-}): AiProvider[] {
-  const order: AiProvider[] = [];
-  if (params.hasGemini) order.push('gemini');
-  if (params.hasOpenRouter) order.push('openrouter');
-  return order;
+export function resolveOpenRouterKey(params: {
+  customKey?: string;
+  serverKey?: string;
+}): { apiKey: string; source: OpenRouterKeySource } {
+  const custom = getValidOpenRouterKey(params.customKey);
+  if (custom) {
+    return { apiKey: custom, source: 'custom' };
+  }
+  const server = getValidOpenRouterKey(params.serverKey);
+  if (server) {
+    return { apiKey: server, source: 'server' };
+  }
+  return { apiKey: '', source: 'none' };
 }
 
 export function resolveActiveModelId(
@@ -25,18 +29,17 @@ export function resolveActiveModelId(
 ): string {
   const trimmed = (requestedModel ?? '').trim();
   const isAllowedKind =
-    trimmed === GEMINI_PRIMARY_MODEL_ID ||
-    trimmed === DEFAULT_OPENROUTER_MODEL_ID ||
-    trimmed.endsWith(':free');
+    trimmed === DEFAULT_OPENROUTER_MODEL_ID || trimmed.endsWith(':free');
   if (isAllowedKind && allowedIds.has(trimmed)) {
     return trimmed;
   }
-  return GEMINI_PRIMARY_MODEL_ID;
+  return DEFAULT_OPENROUTER_MODEL_ID;
 }
 
-export function shouldRequireOpenRouterKey(params: {
-  geminiSucceeded: boolean;
-  hasOpenRouterKey: boolean;
+export function shouldPromptWaitOrOwnKey(params: {
+  source: OpenRouterKeySource;
+  succeeded: boolean;
 }): boolean {
-  return !params.geminiSucceeded && !params.hasOpenRouterKey;
+  if (params.succeeded) return false;
+  return params.source === 'server' || params.source === 'none';
 }

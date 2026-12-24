@@ -1,40 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GEMINI_PRIMARY_MODEL_ID,
-  getValidGeminiKey,
+  DEFAULT_OPENROUTER_MODEL_ID,
+  getValidOpenRouterKey,
   resolveActiveModelId,
-  resolveProviderOrder,
-  shouldRequireOpenRouterKey,
+  resolveOpenRouterKey,
+  shouldPromptWaitOrOwnKey,
 } from './providerRouting';
 
-test('getValidGeminiKey rejects empty and placeholder keys', () => {
-  assert.equal(getValidGeminiKey(undefined), '');
-  assert.equal(getValidGeminiKey('   '), '');
-  assert.equal(getValidGeminiKey('MY_GEMINI_API_KEY'), '');
-  assert.equal(getValidGeminiKey(' AIzaTest123 '), 'AIzaTest123');
+test('getValidOpenRouterKey rejects empty and placeholder keys', () => {
+  assert.equal(getValidOpenRouterKey(undefined), '');
+  assert.equal(getValidOpenRouterKey('   '), '');
+  assert.equal(getValidOpenRouterKey('MY_OPENROUTER_API_KEY'), '');
+  assert.equal(getValidOpenRouterKey(' sk-or-v1-abc123 '), 'sk-or-v1-abc123');
 });
 
-test('resolveProviderOrder always puts gemini before openrouter', () => {
-  assert.deepEqual(resolveProviderOrder({ hasGemini: true, hasOpenRouter: true }), [
-    'gemini',
-    'openrouter',
-  ]);
-  assert.deepEqual(resolveProviderOrder({ hasGemini: true, hasOpenRouter: false }), ['gemini']);
-  assert.deepEqual(resolveProviderOrder({ hasGemini: false, hasOpenRouter: true }), ['openrouter']);
-  assert.deepEqual(resolveProviderOrder({ hasGemini: false, hasOpenRouter: false }), []);
+test('resolveOpenRouterKey prefers user custom key over server key', () => {
+  assert.deepEqual(
+    resolveOpenRouterKey({ customKey: 'sk-user', serverKey: 'sk-server' }),
+    { apiKey: 'sk-user', source: 'custom' }
+  );
+  assert.deepEqual(
+    resolveOpenRouterKey({ customKey: '', serverKey: 'sk-server' }),
+    { apiKey: 'sk-server', source: 'server' }
+  );
+  assert.deepEqual(
+    resolveOpenRouterKey({ customKey: '  ', serverKey: 'MY_OPENROUTER_API_KEY' }),
+    { apiKey: '', source: 'none' }
+  );
 });
 
-test('resolveActiveModelId defaults to gemini-helium when unknown', () => {
-  const allowed = new Set([GEMINI_PRIMARY_MODEL_ID, 'openrouter/free', 'google/gemma-4-31b-it:free']);
-  assert.equal(resolveActiveModelId(undefined, allowed), GEMINI_PRIMARY_MODEL_ID);
-  assert.equal(resolveActiveModelId('paid/model', allowed), GEMINI_PRIMARY_MODEL_ID);
-  assert.equal(resolveActiveModelId('openrouter/free', allowed), 'openrouter/free');
+test('resolveActiveModelId defaults to openrouter/free for unknown or non-free ids', () => {
+  const allowed = new Set([DEFAULT_OPENROUTER_MODEL_ID, 'google/gemma-4-31b-it:free']);
+  assert.equal(resolveActiveModelId(undefined, allowed), DEFAULT_OPENROUTER_MODEL_ID);
+  assert.equal(resolveActiveModelId('gemini-helium', allowed), DEFAULT_OPENROUTER_MODEL_ID);
+  assert.equal(resolveActiveModelId('paid/model', allowed), DEFAULT_OPENROUTER_MODEL_ID);
   assert.equal(resolveActiveModelId('google/gemma-4-31b-it:free', allowed), 'google/gemma-4-31b-it:free');
 });
 
-test('shouldRequireOpenRouterKey triggers only when Gemini fails and no OpenRouter key exists', () => {
-  assert.equal(shouldRequireOpenRouterKey({ geminiSucceeded: true, hasOpenRouterKey: false }), false);
-  assert.equal(shouldRequireOpenRouterKey({ geminiSucceeded: false, hasOpenRouterKey: true }), false);
-  assert.equal(shouldRequireOpenRouterKey({ geminiSucceeded: false, hasOpenRouterKey: false }), true);
+test('shouldPromptWaitOrOwnKey triggers when server or missing key fails', () => {
+  assert.equal(shouldPromptWaitOrOwnKey({ source: 'server', succeeded: true }), false);
+  assert.equal(shouldPromptWaitOrOwnKey({ source: 'server', succeeded: false }), true);
+  assert.equal(shouldPromptWaitOrOwnKey({ source: 'none', succeeded: false }), true);
+  assert.equal(shouldPromptWaitOrOwnKey({ source: 'custom', succeeded: false }), false);
 });

@@ -11,7 +11,7 @@ import {
   resolveProviderOrder,
   shouldPromptWaitOrOwnKey,
   type OpenRouterKeySource,
-} from '../lib/providerRouting';
+} from '../lib/providerRouting.js';
 
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
@@ -970,7 +970,12 @@ export function createApiApp(): express.Express {
 
   // Support serverless hosts (such as Vercel) that pre-parse req.body before Express runs
   app.use((req, _res, next) => {
-    if (req.body !== undefined && req.body !== null && typeof req.body === 'object') {
+    if (
+      req.body !== undefined &&
+      req.body !== null &&
+      typeof req.body === 'object' &&
+      !Buffer.isBuffer(req.body)
+    ) {
       (req as express.Request & { _body?: boolean })._body = true;
     }
     next();
@@ -993,27 +998,32 @@ export function createApiApp(): express.Express {
     next(err);
   });
 
-  app.get('/api/status', async (req, res) => {
-    const customKey = (req.headers['x-openrouter-api-key'] as string)?.trim() || '';
-    const serverOpenRouterKey = getValidOpenRouterKey(process.env.OPENROUTER_API_KEY);
-    const hasCustomOpenRouter = getValidOpenRouterKey(customKey).length > 0;
-    const hasServerOpenRouter = serverOpenRouterKey.length > 0;
-    const hasOpenRouter = hasServerOpenRouter || hasCustomOpenRouter;
-    const hasGemini = getValidGeminiKey(process.env.GEMINI_API_KEY).length > 0;
-    const configured = hasOpenRouter || hasGemini;
-    const models = await getLiveFreeModels(false, 4_000);
-    res.json({
-      configured,
-      hasOpenRouter,
-      hasServerOpenRouter,
-      hasCustomOpenRouter,
-      hasGemini,
-      primaryProvider: hasOpenRouter ? 'openrouter' : hasGemini ? 'gemini' : 'openrouter',
-      models,
-    });
+  app.get('/api/status', async (req, res, next) => {
+    try {
+      const customKey = (req.headers['x-openrouter-api-key'] as string)?.trim() || '';
+      const serverOpenRouterKey = getValidOpenRouterKey(process.env.OPENROUTER_API_KEY);
+      const hasCustomOpenRouter = getValidOpenRouterKey(customKey).length > 0;
+      const hasServerOpenRouter = serverOpenRouterKey.length > 0;
+      const hasOpenRouter = hasServerOpenRouter || hasCustomOpenRouter;
+      const hasGemini = getValidGeminiKey(process.env.GEMINI_API_KEY).length > 0;
+      const configured = hasOpenRouter || hasGemini;
+      const models = await getLiveFreeModels(false, 4_000);
+      res.json({
+        configured,
+        hasOpenRouter,
+        hasServerOpenRouter,
+        hasCustomOpenRouter,
+        hasGemini,
+        primaryProvider: hasOpenRouter ? 'openrouter' : hasGemini ? 'gemini' : 'openrouter',
+        models,
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
-  app.post('/api/translate', async (req, res) => {
+  app.post('/api/translate', async (req, res, next) => {
+    try {
     const clientIp = req.ip || 'unknown';
     if (!checkRateLimit(clientIp)) {
       res.status(429).json({
@@ -1193,9 +1203,13 @@ export function createApiApp(): express.Express {
     };
     setCachedTranslation(cacheKey, responsePayload);
     res.json(responsePayload);
+    } catch (err) {
+      next(err);
+    }
   });
 
-  app.post('/api/fix-sentence', async (req, res) => {
+  app.post('/api/fix-sentence', async (req, res, next) => {
+    try {
     const clientIp = req.ip || 'unknown';
     if (!checkRateLimit(clientIp)) {
       res.status(429).json({
@@ -1317,6 +1331,9 @@ export function createApiApp(): express.Express {
       promptTokens: outcome.promptTokens,
       completionTokens: outcome.completionTokens,
     });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.use('/api', (_req, res) => {

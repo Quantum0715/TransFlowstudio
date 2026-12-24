@@ -151,7 +151,7 @@ export function OpenRouterFallbackModal({
             )}
 
             <p className="text-[11px] text-[#5A657A] dark:text-[#9BA5B8]">
-              Stored only in your browser so your requests keep working when our shared OpenRouter limit is hit. You can remove it anytime from the sidebar.
+              Stored only in your browser so your requests keep working when our server APIs are busy or hit limit. You can remove it anytime from the sidebar.
             </p>
           </div>
 

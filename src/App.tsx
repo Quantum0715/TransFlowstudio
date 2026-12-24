@@ -599,7 +599,7 @@ export default function App() {
     setOpenRouterPrompt({
       reason:
         error?.message ||
-        'Our OpenRouter API is temporarily busy or out of limit. Please wait some time and try again, or enter your own OpenRouter API key to continue right away.',
+        'Our translation APIs are temporarily busy or out of limit. Please wait some time and try again, or enter your own OpenRouter API key to continue right away.',
       isInvalidKey: error?.code === 'OPENROUTER_KEY_INVALID',
       pendingAction: sourceText.trim() ? { type: 'translate' } : null,
     });

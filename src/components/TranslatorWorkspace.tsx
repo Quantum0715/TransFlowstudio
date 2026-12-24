@@ -372,9 +372,9 @@ export function TranslatorWorkspace({
           <div className="flex items-start gap-3 min-w-0">
             <AlertCircle className="w-4 h-4 text-[#B51A2B] dark:text-[#FFA586] shrink-0 mt-0.5" />
             <div className="text-sm text-[#161E2F] dark:text-[#FFF8F5]">
-              <span className="font-medium">OpenRouter API key needed for live translations.</span>{' '}
+              <span className="font-medium">Server API key needed for live translations.</span>{' '}
               <span className="text-[#384358] dark:text-[#C8D0DF]">
-                Set <code className="font-mono text-xs px-1 py-0.5 rounded bg-[#FAF7F6] dark:bg-[#161E2F]">OPENROUTER_API_KEY</code> on the server, or use your own OpenRouter key right now.
+                Set <code className="font-mono text-xs px-1 py-0.5 rounded bg-[#FAF7F6] dark:bg-[#161E2F]">OPENROUTER_API_KEY</code> and/or <code className="font-mono text-xs px-1 py-0.5 rounded bg-[#FAF7F6] dark:bg-[#161E2F]">GEMINI_API_KEY</code> on the server, or use your own OpenRouter key right now.
               </span>
             </div>
           </div>

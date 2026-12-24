@@ -1,10 +1,14 @@
 import 'dotenv/config';
 import express from 'express';
+import { GoogleGenAI } from '@google/genai';
 import {
   DEFAULT_OPENROUTER_MODEL_ID,
+  GEMINI_PRIMARY_MODEL_ID,
+  getValidGeminiKey,
   getValidOpenRouterKey,
   resolveActiveModelId,
   resolveOpenRouterKey,
+  resolveProviderOrder,
   shouldPromptWaitOrOwnKey,
   type OpenRouterKeySource,
 } from '../lib/providerRouting';
@@ -14,10 +18,10 @@ const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const DEFAULT_FREE_MODEL_ID = DEFAULT_OPENROUTER_MODEL_ID;
 
 const WAIT_OR_OWN_KEY_MESSAGE =
-  'Our OpenRouter API is temporarily busy or out of limit. Please wait some time and try again, or enter your own OpenRouter API key to continue right away.';
+  'Our translation APIs are temporarily busy or out of limit. Please wait some time and try again, or enter your own OpenRouter API key to continue right away.';
 
 const MISSING_SERVER_KEY_MESSAGE =
-  'No server OpenRouter API key is active right now. Please wait some time and try again, or enter your own OpenRouter API key to continue right away.';
+  'No server API key is active right now. Please wait some time and try again, or enter your own OpenRouter API key to continue right away.';
 
 interface FreeModelInfo {
   id: string;
@@ -30,6 +34,7 @@ interface FreeModelInfo {
 
 const FALLBACK_FREE_MODELS: FreeModelInfo[] = [
   { id: 'openrouter/free', label: 'Auto Free Router', provider: 'OpenRouter', speed: 'Primary · Free Auto', contextLength: 200_000, maxCompletionTokens: null },
+  { id: GEMINI_PRIMARY_MODEL_ID, label: 'Gemini Helium', provider: 'Google Gemini', speed: 'Backup · Server Key', contextLength: 1_000_000, maxCompletionTokens: 65_536 },
   { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL', provider: 'NVIDIA', speed: 'Free', contextLength: 1_000_000, maxCompletionTokens: 131_072 },
   { id: 'meta/muse-ember-1.1:free', label: 'Muse Ember 1.1', provider: 'Meta', speed: 'Free', contextLength: 1_048_576, maxCompletionTokens: 524_288 },
   { id: 'z-ai/glm-5.3:free', label: 'GLM 5.3', provider: 'Z.ai', speed: 'Free', contextLength: 1_048_576, maxCompletionTokens: 943_718 },
@@ -140,6 +145,14 @@ async function getLiveFreeModels(forceRefresh = false, timeoutMs = 4_000): Promi
       speed: 'Primary · Free Auto',
       contextLength: 200_000,
       maxCompletionTokens: null,
+    });
+    dedup.set(GEMINI_PRIMARY_MODEL_ID, {
+      id: GEMINI_PRIMARY_MODEL_ID,
+      label: 'Gemini Helium',
+      provider: 'Google Gemini',
+      speed: 'Backup · Server Key',
+      contextLength: 1_000_000,
+      maxCompletionTokens: 65_536,
     });
 
     for (const item of rawList) {
@@ -348,7 +361,11 @@ function pickFastCandidateChain(requestedModel: string, freeModels: FreeModelInf
   const liveSet = new Set(liveIds);
 
   const pool = liveIds.filter(
-    (id) => id !== DEFAULT_FREE_MODEL_ID && id.endsWith(':free') && !isSlowHeavyModel(id)
+    (id) =>
+      id !== GEMINI_PRIMARY_MODEL_ID &&
+      id !== DEFAULT_FREE_MODEL_ID &&
+      id.endsWith(':free') &&
+      !isSlowHeavyModel(id)
   );
 
   pool.sort((a, b) => {
@@ -375,6 +392,7 @@ function pickFastCandidateChain(requestedModel: string, freeModels: FreeModelInf
   };
 
   if (
+    requestedModel !== GEMINI_PRIMARY_MODEL_ID &&
     requestedModel !== DEFAULT_FREE_MODEL_ID &&
     requestedModel.endsWith(':free') &&
     liveSet.has(requestedModel)
@@ -405,6 +423,158 @@ interface ProviderAttemptResult {
   errorMessage?: string;
   timedOut?: boolean;
   authError?: boolean;
+}
+
+let cachedGeminiClient: { key: string; client: GoogleGenAI } | null = null;
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getValidGeminiKey(process.env.GEMINI_API_KEY);
+  if (!apiKey) return null;
+  if (!cachedGeminiClient || cachedGeminiClient.key !== apiKey) {
+    cachedGeminiClient = {
+      key: apiKey,
+      client: new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      }),
+    };
+  }
+  return cachedGeminiClient.client;
+}
+
+const GEMINI_FAST_MODELS = [GEMINI_PRIMARY_MODEL_ID, 'gemini-3.5-flash-lite'] as const;
+
+async function callGeminiProvider(params: {
+  systemPrompt: string;
+  userText: string;
+  timeoutMs: number;
+}): Promise<ProviderAttemptResult> {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      ok: false,
+      status: 503,
+      rawContent: '',
+      model: GEMINI_PRIMARY_MODEL_ID,
+      tokens: null,
+      promptTokens: null,
+      completionTokens: null,
+      errorMessage: 'GEMINI_API_KEY is not configured.',
+    };
+  }
+
+  let lastFailure: ProviderAttemptResult = {
+    ok: false,
+    status: 502,
+    rawContent: '',
+    model: GEMINI_PRIMARY_MODEL_ID,
+    tokens: null,
+    promptTokens: null,
+    completionTokens: null,
+    errorMessage: 'Gemini request failed.',
+  };
+
+  const perAttemptTimeout = Math.max(4_500, Math.min(8_000, params.timeoutMs));
+
+  for (const modelId of GEMINI_FAST_MODELS) {
+    try {
+      const interaction = await ai.interactions.create(
+        {
+          model: modelId,
+          input: params.userText,
+          system_instruction: params.systemPrompt,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+          ...(modelId === GEMINI_PRIMARY_MODEL_ID
+            ? { generation_config: { thinking_level: 'low' as const } }
+            : {}),
+          store: false,
+        },
+        {
+          maxRetries: 0,
+          timeout: perAttemptTimeout,
+        }
+      );
+
+      const rawContent = interaction.output_text?.trim() || '';
+      if (!rawContent) {
+        lastFailure = {
+          ok: false,
+          status: 502,
+          rawContent: '',
+          model: modelId,
+          tokens: null,
+          promptTokens: null,
+          completionTokens: null,
+          errorMessage: 'Gemini returned an empty response.',
+        };
+        continue;
+      }
+
+      const usage = (
+        interaction as {
+          usage?: {
+            total_input_tokens?: number;
+            total_output_tokens?: number;
+            total_tokens?: number;
+          };
+        }
+      ).usage;
+
+      const promptTokens =
+        typeof usage?.total_input_tokens === 'number' ? usage.total_input_tokens : null;
+      const completionTokens =
+        typeof usage?.total_output_tokens === 'number' ? usage.total_output_tokens : null;
+      const tokens =
+        typeof usage?.total_tokens === 'number'
+          ? usage.total_tokens
+          : promptTokens !== null && completionTokens !== null
+            ? promptTokens + completionTokens
+            : null;
+
+      return {
+        ok: true,
+        status: 200,
+        rawContent,
+        model: modelId,
+        tokens,
+        promptTokens,
+        completionTokens,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gemini request failed.';
+      const lower = message.toLowerCase();
+      const timedOut =
+        lower.includes('timeout') || lower.includes('timed out') || lower.includes('abort');
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : timedOut
+            ? 504
+            : lower.includes('429') || lower.includes('resource_exhausted')
+              ? 429
+              : lower.includes('401') || lower.includes('403') || lower.includes('api_key_invalid')
+                ? 401
+                : 502;
+      lastFailure = {
+        ok: false,
+        status,
+        rawContent: '',
+        model: modelId,
+        tokens: null,
+        promptTokens: null,
+        completionTokens: null,
+        errorMessage: message,
+        timedOut,
+        authError: status === 401,
+      };
+      if (status === 401) break;
+    }
+  }
+
+  return lastFailure;
 }
 
 async function attemptOpenRouterCall(params: {
@@ -628,7 +798,6 @@ async function runWithFastFailover(params: {
 }): Promise<ProviderAttemptResult> {
   const attemptTimeoutMs = params.isLongInput ? 14_000 : 8_000;
 
-  // Only honor cooldown for the shared server key; user-provided keys always run immediately.
   if (params.source === 'server' && Date.now() < serverOpenRouterCooldownUntil) {
     return {
       ok: false,
@@ -679,24 +848,93 @@ async function runWithFastFailover(params: {
   return lastRes;
 }
 
+async function executeWithDualProviders(params: {
+  requestedModel: string;
+  openRouterKey: string;
+  openRouterSource: OpenRouterKeySource;
+  hasGemini: boolean;
+  appUrl: string;
+  candidates: string[];
+  temperature: number;
+  maxTokens: number;
+  systemPrompt: string;
+  userText: string;
+  isLongInput: boolean;
+}): Promise<{ outcome: ProviderAttemptResult; customAuthFailed: boolean }> {
+  const order = resolveProviderOrder({
+    requestedModel: params.requestedModel,
+    hasOpenRouter: params.openRouterKey.length > 0,
+    hasGemini: params.hasGemini,
+    openRouterSource: params.openRouterSource,
+  });
+
+  let outcome: ProviderAttemptResult = {
+    ok: false,
+    status: 503,
+    rawContent: '',
+    model: params.requestedModel,
+    tokens: null,
+    promptTokens: null,
+    completionTokens: null,
+    errorMessage: MISSING_SERVER_KEY_MESSAGE,
+  };
+  let customAuthFailed = false;
+
+  for (const provider of order) {
+    if (provider === 'openrouter') {
+      outcome = await runWithFastFailover({
+        apiKey: params.openRouterKey,
+        source: params.openRouterSource,
+        appUrl: params.appUrl,
+        candidates: params.candidates,
+        temperature: params.temperature,
+        maxTokens: params.maxTokens,
+        systemPrompt: params.systemPrompt,
+        userText: params.userText,
+        isLongInput: params.isLongInput,
+      });
+      if (!outcome.ok && params.openRouterSource === 'custom' && outcome.authError) {
+        customAuthFailed = true;
+        break;
+      }
+    } else if (provider === 'gemini') {
+      outcome = await callGeminiProvider({
+        systemPrompt: params.systemPrompt,
+        userText: params.userText,
+        timeoutMs: params.isLongInput ? 12_000 : 8_000,
+      });
+    }
+    if (outcome.ok) break;
+  }
+
+  return { outcome, customAuthFailed };
+}
+
 function sendFailureResponse(
   res: express.Response,
   outcome: ProviderAttemptResult,
-  source: OpenRouterKeySource
+  openRouterSource: OpenRouterKeySource,
+  customAuthFailed: boolean
 ) {
-  if (shouldPromptWaitOrOwnKey({ source, succeeded: outcome.ok })) {
-    res.status(outcome.status === 429 ? 429 : 503).json({
-      error: WAIT_OR_OWN_KEY_MESSAGE,
-      code: 'OPENROUTER_KEY_REQUIRED',
-    });
-    return;
-  }
-
-  if (outcome.authError) {
+  if (customAuthFailed) {
     res.status(502).json({
       error:
         'Your OpenRouter API key was rejected. Please update your key, or remove it and try again later.',
       code: 'OPENROUTER_KEY_INVALID',
+    });
+    return;
+  }
+
+  if (
+    shouldPromptWaitOrOwnKey({
+      openRouterSource,
+      succeeded: outcome.ok,
+      authError: customAuthFailed,
+    })
+  ) {
+    res.status(outcome.status === 429 ? 429 : 503).json({
+      error: WAIT_OR_OWN_KEY_MESSAGE,
+      code: 'OPENROUTER_KEY_REQUIRED',
     });
     return;
   }
@@ -712,7 +950,7 @@ function sendFailureResponse(
 
   if (outcome.timedOut) {
     res.status(504).json({
-      error: 'OpenRouter took too long to respond. Please wait a moment and click Retry.',
+      error: 'Providers took too long to respond. Please wait a moment and click Retry.',
       code: 'TIMEOUT',
     });
     return;
@@ -757,17 +995,20 @@ export function createApiApp(): express.Express {
 
   app.get('/api/status', async (req, res) => {
     const customKey = (req.headers['x-openrouter-api-key'] as string)?.trim() || '';
-    const serverKey = getValidOpenRouterKey(process.env.OPENROUTER_API_KEY);
+    const serverOpenRouterKey = getValidOpenRouterKey(process.env.OPENROUTER_API_KEY);
     const hasCustomOpenRouter = getValidOpenRouterKey(customKey).length > 0;
-    const hasServerOpenRouter = serverKey.length > 0;
-    const configured = hasServerOpenRouter || hasCustomOpenRouter;
+    const hasServerOpenRouter = serverOpenRouterKey.length > 0;
+    const hasOpenRouter = hasServerOpenRouter || hasCustomOpenRouter;
+    const hasGemini = getValidGeminiKey(process.env.GEMINI_API_KEY).length > 0;
+    const configured = hasOpenRouter || hasGemini;
     const models = await getLiveFreeModels(false, 4_000);
     res.json({
       configured,
-      hasOpenRouter: configured,
+      hasOpenRouter,
       hasServerOpenRouter,
       hasCustomOpenRouter,
-      primaryProvider: 'openrouter',
+      hasGemini,
+      primaryProvider: hasOpenRouter ? 'openrouter' : hasGemini ? 'gemini' : 'openrouter',
       models,
     });
   });
@@ -783,11 +1024,13 @@ export function createApiApp(): express.Express {
     }
 
     const customKey = (req.headers['x-openrouter-api-key'] as string)?.trim();
-    const { apiKey: openRouterKey, source: keySource } = resolveOpenRouterKey({
+    const { apiKey: openRouterKey, source: openRouterSource } = resolveOpenRouterKey({
       customKey,
       serverKey: process.env.OPENROUTER_API_KEY,
     });
-    if (!openRouterKey) {
+    const hasGemini = getValidGeminiKey(process.env.GEMINI_API_KEY).length > 0;
+
+    if (!openRouterKey && !hasGemini) {
       res.status(503).json({
         error: MISSING_SERVER_KEY_MESSAGE,
         code: 'OPENROUTER_KEY_REQUIRED',
@@ -876,9 +1119,11 @@ export function createApiApp(): express.Express {
     const candidates = pickFastCandidateChain(activeModel, freeModels);
     const maxTokens = Math.min(4096, Math.max(400, Math.ceil(text.length * 2.4) + 180));
 
-    const outcome = await runWithFastFailover({
-      apiKey: openRouterKey,
-      source: keySource,
+    const { outcome, customAuthFailed } = await executeWithDualProviders({
+      requestedModel: activeModel,
+      openRouterKey,
+      openRouterSource,
+      hasGemini,
       appUrl,
       candidates,
       temperature: tone === 'literary' ? 0.55 : 0.1,
@@ -889,7 +1134,7 @@ export function createApiApp(): express.Express {
     });
 
     if (!outcome.ok) {
-      sendFailureResponse(res, outcome, keySource);
+      sendFailureResponse(res, outcome, openRouterSource, customAuthFailed);
       return;
     }
 
@@ -908,13 +1153,9 @@ export function createApiApp(): express.Express {
     if (!translatedText) {
       sendFailureResponse(
         res,
-        {
-          ...outcome,
-          ok: false,
-          status: 502,
-          errorMessage: WAIT_OR_OWN_KEY_MESSAGE,
-        },
-        keySource
+        { ...outcome, ok: false, status: 502, errorMessage: WAIT_OR_OWN_KEY_MESSAGE },
+        openRouterSource,
+        false
       );
       return;
     }
@@ -965,11 +1206,13 @@ export function createApiApp(): express.Express {
     }
 
     const customKey = (req.headers['x-openrouter-api-key'] as string)?.trim();
-    const { apiKey: openRouterKey, source: keySource } = resolveOpenRouterKey({
+    const { apiKey: openRouterKey, source: openRouterSource } = resolveOpenRouterKey({
       customKey,
       serverKey: process.env.OPENROUTER_API_KEY,
     });
-    if (!openRouterKey) {
+    const hasGemini = getValidGeminiKey(process.env.GEMINI_API_KEY).length > 0;
+
+    if (!openRouterKey && !hasGemini) {
       res.status(503).json({
         error: MISSING_SERVER_KEY_MESSAGE,
         code: 'OPENROUTER_KEY_REQUIRED',
@@ -1029,9 +1272,11 @@ export function createApiApp(): express.Express {
     const candidates = pickFastCandidateChain(activeModel, freeModels);
     const maxTokens = Math.min(4096, Math.max(350, Math.ceil(text.length * 1.8) + 120));
 
-    const outcome = await runWithFastFailover({
-      apiKey: openRouterKey,
-      source: keySource,
+    const { outcome, customAuthFailed } = await executeWithDualProviders({
+      requestedModel: activeModel,
+      openRouterKey,
+      openRouterSource,
+      hasGemini,
       appUrl,
       candidates,
       temperature: 0.1,
@@ -1042,7 +1287,7 @@ export function createApiApp(): express.Express {
     });
 
     if (!outcome.ok) {
-      sendFailureResponse(res, outcome, keySource);
+      sendFailureResponse(res, outcome, openRouterSource, customAuthFailed);
       return;
     }
 

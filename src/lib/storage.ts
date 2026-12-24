@@ -80,6 +80,7 @@ export function loadPreferences(): WorkspacePreferences {
     const savedModel = typeof parsed.model === 'string' ? parsed.model : '';
     const isFreeModel =
       savedModel === 'openrouter/free' ||
+      savedModel === 'gemini-helium' ||
       savedModel.endsWith(':free');
     return {
       ...DEFAULT_PREFERENCES,

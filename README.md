@@ -5,6 +5,10 @@
 </p>
 
 <p align="center">
+  <img src="./docs/banner.png" alt="TransFlowStudio — Precision translation engineered for real work" width="100%" />
+</p>
+
+<p align="center">
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" alt="React 19" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white" alt="TypeScript 7" /></a>
   <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" alt="Vite 8" /></a>
